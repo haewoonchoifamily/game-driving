@@ -29,6 +29,7 @@
   let started = false, paused = false;
   let lastT = performance.now();
   let lastPovSent = 0, lastIconRot = -999, pendingCarry = 0, busyAt = 0;
+  let curPanoId = null, prevPanoId = null;   // 현재/직전 사진 지점 (직전 지점으로 되돌아가지 않기 위함)
   const cache = new Map();         // pano id -> {lat, lng}
   const pending = new Set();       // 위치 조회 중인 pano id
   const keys = {};
@@ -131,6 +132,8 @@
     const id = pano.getPano(), p = pano.getPosition();
     if (!id || !p) return;
     car.lat = p.lat(); car.lng = p.lng();
+    prevPanoId = curPanoId; curPanoId = id;
+    car.links = [];                        // 옛 지점의 연결 목록을 버리고 새 목록을 받는다
     car.travelled = pendingCarry;          // 연결 지점 사이에서 넘긴 거리 이월
     pendingCarry = 0;
     cache.set(id, { lat: car.lat, lng: car.lng });
@@ -142,6 +145,7 @@
     mini.panTo({ lat: car.lat, lng: car.lng });
     miniMarker.setPosition({ lat: car.lat, lng: car.lng });
     setIconRotation(car.heading);
+    onLinksChanged();                      // 현재 지점의 연결 목록을 바로 읽는다
   }
   function onLinksChanged() {
     const links = pano.getLinks() || [];
@@ -165,6 +169,7 @@
   function bestLink(maxDeg) {
     let best = null, bd = maxDeg;
     for (const l of car.links) {
+      if (l.pano === prevPanoId) continue;   // 방금 지나온 지점으로 되돌아가지 않는다
       const d = Math.abs(angDiff(l.heading, car.heading));
       if (d <= bd) { bd = d; best = l; }
     }
