@@ -26,6 +26,7 @@
   // ---------- 상태 ----------
   let gmaps = null, svc = null, geocoder = null;
   let pano = null, mini = null, miniMarker = null, trail = null, mapsInited = false;
+  let loading = null, panoEls = [], panoInsts = [], actIdx = 0;   // 두 스트리트뷰를 번갈아 쓴다 (loading: 뒤에서 불러오는 중)
   let started = false, paused = false;
   let lastT = performance.now();
   let lastPovSent = 0, lastIconRot = -999, pendingCarry = 0, busyAt = 0;
@@ -94,15 +95,15 @@
 
   // ---------- 지도/스트리트뷰 구성 ----------
   function setupMaps(data) {
-    pano = new gmaps.StreetViewPanorama($('pano'), {
-      pano: data.location.pano, pov: { heading: 0, pitch: 0 }, visible: true,
-      clickToGo: false, linksControl: false, panControl: false, addressControl: false,
-      fullscreenControl: false, zoomControl: false, motionTracking: false,
-      motionTrackingControl: false, enableCloseButton: false,
-    });
-    pano.addListener('pano_changed', onPanoChanged);
-    pano.addListener('links_changed', onLinksChanged);
-    pano.addListener('pov_changed', onPovChanged);
+    const el1 = $('pano');
+    const el2 = document.createElement('div');
+    el2.style.cssText = 'position:absolute;inset:0;opacity:0;pointer-events:none;';
+    el1.after(el2);
+    panoEls = [el1, el2];
+    for (const el of panoEls) el.style.transition = 'opacity .2s';
+    panoInsts = [makePano(el1, data.location.pano), makePano(el2, data.location.pano)];
+    actIdx = 0;
+    pano = panoInsts[0];
 
     const ll = data.location.latLng;
     mini = new gmaps.Map($('mini'), {
@@ -116,6 +117,37 @@
         strokeColor: '#ffffff', strokeWeight: 1.5, rotation: 0 },
     });
     mapsInited = true;
+  }
+  function makePano(el, panoId) {
+    const inst = new gmaps.StreetViewPanorama(el, {
+      pano: panoId, pov: { heading: 0, pitch: 0 }, visible: true,
+      clickToGo: false, linksControl: false, panControl: false, addressControl: false,
+      fullscreenControl: false, zoomControl: false, motionTracking: false,
+      motionTrackingControl: false, enableCloseButton: false,
+    });
+    inst.addListener('pano_changed', () => onInstPanoChanged(inst));
+    inst.addListener('links_changed', () => { if (inst === pano) onLinksChanged(); });
+    inst.addListener('pov_changed', () => { if (inst === pano) onPovChanged(); });
+    return inst;
+  }
+  function standbyInst() { return panoInsts[1 - actIdx]; }
+  function onInstPanoChanged(inst) {
+    if (inst !== pano) {
+      if (inst !== loading) return;        // 뒤에서 미리 불러온 사진이 준비됐을 때만 전환
+      showPano(inst);
+    }
+    onPanoChanged();
+  }
+  function showPano(inst) {                // 크로스페이드: 새 사진을 켜고 이전 사진을 끈다
+    const next = panoInsts.indexOf(inst);
+    panoEls[next].style.opacity = '1';
+    panoEls[next].style.pointerEvents = 'auto';
+    panoEls[actIdx].style.opacity = '0';
+    panoEls[actIdx].style.pointerEvents = 'none';
+    actIdx = next;
+    pano = inst;
+    loading = null;
+    lastPovSent = -999;                    // 새 화면의 시점을 강제로 맞춘다
   }
   function setIconRotation(h) {
     if (!miniMarker) return;
@@ -227,7 +259,8 @@
           if (car.travelled >= d) {
             car.busy = true; busyAt = performance.now();
             pendingCarry = car.travelled - d;
-            pano.setPano(b.pano);
+            loading = standbyInst();       // 뒤쪽 스트리트뷰에서 다음 사진을 불러온다
+            loading.setPano(b.pano);
             setStatus('');
           } else {
             setStatus('다음 지점까지 ' + Math.round(d - car.travelled) + ' m · 차 ' +
@@ -275,7 +308,8 @@
       setPov(car.heading);
     } else {
       car.busy = true;
-      pano.setPano(car.startPano);
+      loading = standbyInst();
+      loading.setPano(car.startPano);
     }
   }
   window.addEventListener('keydown', (e) => {
@@ -332,6 +366,7 @@
       if (!mapsInited) setupMaps(data);
       else {
         trail.getPath().clear();
+        loading = null;
         pano.setPano(data.location.pano);
         mini.setCenter(data.location.latLng);
         miniMarker.setPosition(data.location.latLng);
