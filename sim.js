@@ -235,14 +235,14 @@
   }
 
   // ---------- 조작 ----------
+  // e.code(물리 키 위치)로 판별한다. e.key는 한글 입력 상태에서 'ㅈ', 'ㅁ' 등이 되어 W/A/S/D가 안 먹는다.
+  const CODE_MAP = {
+    KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's',
+    KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd',
+    Space: 'space', KeyP: 'p', KeyR: 'r', KeyH: 'h',
+  };
   function keyOf(e) {
-    const k = e.key;
-    if (k === 'ArrowUp') return 'w';
-    if (k === 'ArrowDown') return 's';
-    if (k === 'ArrowLeft') return 'a';
-    if (k === 'ArrowRight') return 'd';
-    if (k === ' ') return 'space';
-    return k.length === 1 ? k.toLowerCase() : k;
+    return CODE_MAP[e.code] || '';
   }
   function togglePause() {
     paused = !paused;
