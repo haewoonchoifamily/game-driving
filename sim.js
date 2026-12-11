@@ -330,8 +330,11 @@
       }
       car.startPano = data.location.pano;
       car.startName = name;
-      car.startHeading = 0;
-      car.needHeading = true;
+      // 사진을 찍을 때의 전방(차량 진행 방향)으로 시작한다. 첫 연결 지점 방향은 뒤쪽일 수 있다.
+      const ch = data.tiles && data.tiles.centerHeading;
+      car.heading = typeof ch === 'number' ? norm360(ch) : 0;
+      car.startHeading = car.heading;
+      car.needHeading = false;
       car.speed = 0; car.travelled = 0; car.busy = false;
       car.links = []; pendingCarry = 0;
       $('hudLoc').textContent = name;
