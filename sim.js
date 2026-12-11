@@ -84,7 +84,11 @@
     pending.add(id);
     svc.getPanorama({ pano: id }, (d, s) => {
       pending.delete(id);
-      if (s === 'OK') cache.set(id, { lat: d.location.latLng.lat(), lng: d.location.latLng.lng() });
+      if (s === 'OK') {
+        const c = { lat: d.location.latLng.lat(), lng: d.location.latLng.lng() };
+        cache.set(id, c);
+        if (id === curPanoId) { car.lat = c.lat; car.lng = c.lng; }   // 현재 지점 좌표가 늦게 온 경우
+      }
     });
   }
 
@@ -129,14 +133,17 @@
   // ---------- 스트리트뷰 이벤트 ----------
   function onPanoChanged() {
     car.busy = false;                      // 위치를 못 읽어도 전환은 끝난 것으로 본다
-    const id = pano.getPano(), p = pano.getPosition();
-    if (!id || !p) return;
-    car.lat = p.lat(); car.lng = p.lng();
+    const id = pano.getPano();
+    if (!id) return;
+    const p = pano.getPosition();
+    if (p) cache.set(id, { lat: p.lat(), lng: p.lng() });
+    const known = cache.get(id);
+    if (known) { car.lat = known.lat; car.lng = known.lng; }
+    else fetchLatLng(id);                  // 위치를 모르면 조회 결과가 오면 갱신 (아래 fetchLatLng)
     prevPanoId = curPanoId; curPanoId = id;
     car.links = [];                        // 옛 지점의 연결 목록을 버리고 새 목록을 받는다
     car.travelled = pendingCarry;          // 연결 지점 사이에서 넘긴 거리 이월
     pendingCarry = 0;
-    cache.set(id, { lat: car.lat, lng: car.lng });
     setPov(car.heading);
 
     const path = trail.getPath();
@@ -329,6 +336,7 @@
         miniMarker.setPosition(data.location.latLng);
       }
       car.startPano = data.location.pano;
+      cache.set(data.location.pano, { lat: data.location.latLng.lat(), lng: data.location.latLng.lng() });
       car.startName = name;
       // 사진을 찍을 때의 전방(차량 진행 방향)으로 시작한다. 첫 연결 지점 방향은 뒤쪽일 수 있다.
       const ch = data.tiles && data.tiles.centerHeading;
