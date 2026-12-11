@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스트리트뷰 드라이빙 시뮬레이터</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Segoe UI", "Malgun Gothic", sans-serif; }
+  #pano { position: absolute; inset: 0; }
+  .ui { position: absolute; z-index: 10; color: #e8f6ff; }
+
+  #hud { top: 12px; left: 12px; background: rgba(10, 25, 40, .78); border: 1px solid rgba(120, 220, 255, .5);
+    border-radius: 10px; padding: 10px 14px; min-width: 190px; pointer-events: none; }
+  #hudSpeed { font-size: 46px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  #hudSpeed small { font-size: 16px; font-weight: 400; color: #8fb8cc; margin-left: 4px; }
+  #hudHead { font-size: 14px; margin-top: 6px; color: #7fe0ff; }
+  #hudLoc { font-size: 12px; margin-top: 4px; color: #b7cfdf; max-width: 240px; }
+  #hudStatus { font-size: 13px; margin-top: 6px; min-height: 16px; color: #ffb36b; }
+
+  #toolbar { top: 12px; right: 12px; display: flex; gap: 6px; }
+  #toolbar button { background: rgba(10, 25, 40, .78); color: #e8f6ff; border: 1px solid rgba(120, 220, 255, .5);
+    border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  #toolbar button:hover { background: rgba(30, 70, 100, .9); }
+
+  #mini { right: 12px; bottom: 12px; width: 280px; height: 210px; border-radius: 10px; overflow: hidden;
+    border: 1px solid rgba(120, 220, 255, .6); background: #1b2a36; }
+
+  #help { left: 12px; bottom: 12px; max-width: 360px; font-size: 12.5px; line-height: 1.6; background: rgba(10, 25, 40, .78);
+    border: 1px solid rgba(120, 220, 255, .4); border-radius: 8px; padding: 10px 14px; }
+  #help b { color: #7fe0ff; }
+  #help.hidden { display: none; }
+
+  #paused { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 28px; font-weight: 700; display: none;
+    text-shadow: 0 0 8px #000; pointer-events: none; }
+
+  #start { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 30%, #18364f, #050b12); color: #e8f6ff; }
+  #start .card { width: min(520px, calc(100% - 32px)); background: rgba(10, 25, 40, .92); border: 1px solid rgba(120, 220, 255, .4);
+    border-radius: 12px; padding: 22px 26px; box-sizing: border-box; max-height: calc(100% - 32px); overflow: auto; }
+  #start h1 { margin: 0 0 6px; font-size: 22px; }
+  #start p { margin: 6px 0; font-size: 13px; color: #b7cfdf; line-height: 1.5; }
+  #start label { display: block; margin-top: 14px; font-size: 13px; }
+  #start input[type=password], #start input[type=text], #start select {
+    width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; border-radius: 6px;
+    border: 1px solid #3c6a88; background: #081521; color: #e8f6ff; font-size: 14px; }
+  #start .row { display: flex; gap: 8px; margin-top: 18px; }
+  #start .btn { flex: 1; padding: 10px; font-size: 14px; border-radius: 6px; cursor: pointer;
+    background: rgba(10, 25, 40, .9); color: #e8f6ff; border: 1px solid rgba(120, 220, 255, .5); }
+  #start .btn.primary { background: #0a7fb0; border-color: #4fd0ff; }
+  #start .btn:disabled { opacity: .5; cursor: default; }
+  #start small { color: #8aa6b8; }
+  #startErr { color: #ff8a8a; font-size: 13px; margin-top: 10px; min-height: 16px; white-space: pre-line; }
+</style>
+</head>
+<body>
+<div id="pano"></div>
+
+<div id="hud" class="ui">
+  <div id="hudSpeed">0<small>km/h</small></div>
+  <div id="hudHead">N 0°</div>
+  <div id="hudLoc"></div>
+  <div id="hudStatus"></div>
+</div>
+
+<div id="toolbar" class="ui">
+  <button id="btnPause" title="P">일시정지</button>
+  <button id="btnReset" title="R">처음으로</button>
+  <button id="btnHelp" title="H">도움말</button>
+</div>
+
+<div id="mini" class="ui"></div>
+
+<div id="help" class="ui">
+  <b>주행</b>: W / ↑ 가속 · S / ↓ 브레이크 · Space 핸드브레이크<br>
+  <b>조향</b>: A / ← 좌회전 · D / → 우회전 (도로가 없으면 방향을 돌리세요)<br>
+  <b>자동 차선 유지</b>: 조향 키를 떼면 가장 가까운 도로 방향으로 정렬됩니다.<br>
+  <b>둘러보기</b>: 화면을 마우스로 드래그하면 차 방향이 함께 바뀝니다.<br>
+  <b>기타</b>: P 일시정지 · R 출발점으로 · H 도움말<br>
+  <small>구글 스트리트뷰의 도로 사진 간격(대략 5~25m) 단위로 이동하므로 고속에서는 화면이 끊겨 보일 수 있습니다.</small>
+</div>
+
+<div id="paused" class="ui">일시정지</div>
+
+<div id="start">
+  <div class="card">
+    <h1>🚗 스트리트뷰 드라이빙 시뮬레이터</h1>
+    <p>구글 스트리트뷰의 실제 도로 사진을 이어 붙여 운전합니다.
+      Google Cloud 콘솔에서 <b>Maps JavaScript API</b>와 <b>Street View</b>를 사용 설정한 API 키가 필요합니다.</p>
+    <label>Google Maps API 키
+      <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
+    </label>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:8px">
+      <input id="remember" type="checkbox" checked>
+      <small>이 브라우저에 키 저장 (localStorage, 이 페이지 외부로 전송되지 않음)</small>
+    </label>
+    <label>출발 위치 검색 (비워두면 아래 목록 사용)
+      <input id="query" type="text" placeholder="예: 강남역, Times Square, 해운대">
+    </label>
+    <label>출발 위치 목록
+      <select id="preset"></select>
+    </label>
+    <div class="row">
+      <button class="btn primary" id="go">운전 시작</button>
+    </div>
+    <div id="startErr"></div>
+    <p><small>API 키는 브라우저에서 지도 요청에 쓰입니다. 공개 저장소에 키를 커밋하지 마시고, Google Cloud에서 HTTP 리퍼러(도메인) 제한을 거는 것을 권장합니다.</small></p>
+  </div>
+</div>
+
+<script src="sim.js"></script>
+</body>
+</html>
