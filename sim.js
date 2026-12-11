@@ -28,7 +28,7 @@
   let pano = null, mini = null, miniMarker = null, trail = null, mapsInited = false;
   let started = false, paused = false;
   let lastT = performance.now();
-  let lastPovSent = 0, lastIconRot = -999, pendingCarry = 0;
+  let lastPovSent = 0, lastIconRot = -999, pendingCarry = 0, busyAt = 0;
   const cache = new Map();         // pano id -> {lat, lng}
   const pending = new Set();       // 위치 조회 중인 pano id
   const keys = {};
@@ -127,10 +127,10 @@
 
   // ---------- 스트리트뷰 이벤트 ----------
   function onPanoChanged() {
+    car.busy = false;                      // 위치를 못 읽어도 전환은 끝난 것으로 본다
     const id = pano.getPano(), p = pano.getPosition();
     if (!id || !p) return;
     car.lat = p.lat(); car.lng = p.lng();
-    car.busy = false;
     car.travelled = pendingCarry;          // 연결 지점 사이에서 넘긴 거리 이월
     pendingCarry = 0;
     cache.set(id, { lat: car.lat, lng: car.lng });
@@ -194,7 +194,12 @@
     }
 
     // 이동
-    if (car.speed > 0.2 && !car.busy) {
+    if (car.busy && performance.now() - busyAt > 4000) car.busy = false;   // 전환이 멈추면 다시 시도
+    if (car.speed <= 0.2) {
+      setStatus('정지');
+    } else if (car.busy) {
+      setStatus('사진 전환 중…');
+    } else {
       car.travelled += car.speed * dt;
       const b = bestLink(LINK_CONE);
       if (!b) {
@@ -204,21 +209,19 @@
         const c = cache.get(b.pano);
         if (!c) {
           fetchLatLng(b.pano);
-          setStatus('');
+          setStatus('연결 지점 좌표 조회 중…');
         } else {
           const d = dist(car.lat, car.lng, c.lat, c.lng);
           if (car.travelled >= d) {
-            car.busy = true;
+            car.busy = true; busyAt = performance.now();
             pendingCarry = car.travelled - d;
             pano.setPano(b.pano);
             setStatus('');
           } else {
-            setStatus('');
+            setStatus('다음 지점까지 ' + Math.round(d - car.travelled) + ' m');
           }
         }
       }
-    } else if (car.speed <= 0.2) {
-      setStatus('정지');
     }
 
     // 시점 및 HUD
