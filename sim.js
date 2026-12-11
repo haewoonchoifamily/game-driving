@@ -230,7 +230,8 @@
             pano.setPano(b.pano);
             setStatus('');
           } else {
-            setStatus('다음 지점까지 ' + Math.round(d - car.travelled) + ' m');
+            setStatus('다음 지점까지 ' + Math.round(d - car.travelled) + ' m · 차 ' +
+              car.lat.toFixed(5) + ',' + car.lng.toFixed(5) + ' → ' + c.lat.toFixed(5) + ',' + c.lng.toFixed(5));
           }
         }
       }
